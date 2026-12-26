@@ -227,10 +227,13 @@ class TestSnippet:
         assert 'auto.browser.global_handlers.' in html
         assert 'indico_sentry.buffered' in html
 
-    def test_a_page_without_its_bundles_is_reported_once(self, app_ctx):
+    def test_an_incomplete_page_is_reported_once(self, app_ctx):
+        # A page whose translations did not load has jQuery, but still fails all
+        # over the place, before and after the SDK is up.
         html = render(frontend_context(settings()))
-        assert "typeof window.jQuery === 'undefined'" in html
-        assert 'Indico page bundles did not load' in html
+        assert "['TRANSLATIONS', 'REACT_TRANSLATIONS', 'Indico', 'jQuery']" in html
+        assert html.count("evt.message = 'Indico page bundles did not load'") == 1
+        assert html.index('options.beforeSend = collapseSymptoms') < html.index('Sentry.init(options)')
 
     def test_the_smallest_bundle_is_used_by_default(self, app_ctx):
         html = render(frontend_context(settings()))
