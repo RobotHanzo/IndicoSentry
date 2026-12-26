@@ -66,6 +66,7 @@
                 if (integrations.length) {
                     options.integrations = integrations;
                 }
+                options.beforeSend = collapseSymptoms;
                 Sentry.init(options);
                 if (user) {
                     Sentry.setUser(user);
@@ -76,26 +77,44 @@
                 replay(Sentry, buffered);
             }
 
+            // Every Indico page loads its translations, its global variables and
+            // its bundles with blocking scripts that come before this one, so
+            // whatever is missing here never made it to the browser: a crawler
+            // that does not fetch subresources, a dropped connection or a broken
+            // asset deployment.
+            function missingScripts() {
+                var globals = ['TRANSLATIONS', 'REACT_TRANSLATIONS', 'Indico', 'jQuery'];
+                return globals.filter(function (name) {
+                    return typeof window[name] === 'undefined';
+                });
+            }
+
+            // Everything that needs a missing script then fails with an error of
+            // its own (without the translations, for example, half of the bundles
+            // die with "Cannot access 's' before initialization"), which says
+            // nothing about a bug in the code: report the page once instead of
+            // each of its symptoms.
+            var incompleteReported = false;
+
+            function collapseSymptoms(evt, hint) {
+                var missing = evt.exception ? missingScripts() : [];
+                if (!missing.length) {
+                    return evt;
+                }
+                if (incompleteReported) {
+                    return null;
+                }
+                incompleteReported = true;
+                var firstError = (hint && hint.originalException) || evt.exception.values[0].value;
+                delete evt.exception;
+                evt.message = 'Indico page bundles did not load';
+                evt.level = 'warning';
+                evt.extra = {missing: missing, first_error: String(firstError)};
+                return evt;
+            }
+
             function replay(Sentry, buffered) {
                 var replayTags = {'indico_sentry.buffered': 'yes'};
-                if (buffered.length && typeof window.jQuery === 'undefined') {
-                    // Indico's own scripts are loaded before this one runs, so
-                    // without jQuery they never made it (a crawler that does not
-                    // fetch subresources, or a broken asset deployment).  Every
-                    // inline script on the page then fails with a ReferenceError
-                    // of its own, which says nothing about a bug in the code:
-                    // report the page once instead of each of its symptoms.
-                    try {
-                        Sentry.captureMessage('Indico page bundles did not load', {
-                            level: 'warning',
-                            tags: replayTags,
-                            extra: {errors: buffered.length, first_error: String(buffered[0].error)},
-                        });
-                    } catch (e) {
-                        // Nothing useful left to do if reporting itself fails.
-                    }
-                    return;
-                }
                 for (var i = 0; i < buffered.length; i++) {
                     try {
                         // They were uncaught, even though the SDK only learns of them now.

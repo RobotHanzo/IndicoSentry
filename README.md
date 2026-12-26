@@ -127,10 +127,11 @@ more than the numeric user id. Session replays are always masked.
 
 The SDK is loaded with `defer`, so errors that happen before it is up are held back and reported once
 it is. They are marked as unhandled, like any other uncaught error, and tagged
-`indico_sentry.buffered`. If Indico's own scripts did not load (there is no jQuery on the page, as
-happens with crawlers that skip subresources), every inline script on the page fails on its own and
-those failures say nothing about a bug. They are then reported as a single
-`Indico page bundles did not load` warning, with the first error attached.
+`indico_sentry.buffered`. If some of Indico's own scripts did not load (its translations, its global
+variables or its bundles, as happens with crawlers that skip subresources and with dropped
+connections), everything on the page that needs them fails on its own and those failures say nothing
+about a bug. They are then reported as a single `Indico page bundles did not load` warning, with the
+first error and the names of the missing globals attached.
 
 None of the frontend settings need a restart — the snippet is rebuilt from the settings on every
 page render.
